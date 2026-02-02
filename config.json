@@ -1,0 +1,30 @@
+{
+    "brand_name": "FaceMatch",
+    "brand_logo": null,
+    "thumbnail_size": 200,
+    "face_expansion_percentage": 0.2,
+    "similarity_threshold": 0.6,
+    "max_results": 1000,
+    "faiss_index_path": "database/faiss.index",
+    "metadata_path": "database/metadata.json",
+    "upload_folder": "static/uploads",
+    "model_paths": {
+        "detection_model": "models/R50-0000.params",
+        "alignment_model": "models/1k3d68.onnx",
+        "embedding_model": "models/model.onnx"
+    },
+    "detection": {
+        "input_size": [
+            640,
+            640
+        ],
+        "confidence_threshold": 0.5,
+        "nms_threshold": 0.4
+    },
+    "embedding": {
+        "input_size": [
+            112,
+            112
+        ]
+    }
+}
