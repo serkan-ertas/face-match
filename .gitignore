@@ -38,3 +38,4 @@ static/uploads/
 models/1k3d68.onnx
 models/R50-0000.params
 models/R50-symbol.json
+models/model.onnx
