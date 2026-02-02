@@ -25,7 +25,8 @@ class FaceAligner:
         if model_path:
             try:
                 self.model = model_zoo.get_model(model_path)
-                self.model.prepare(ctx_id=-1)
+                # Use CPU only to avoid CUDA warning
+                self.model.prepare(ctx_id=-1, providers=['CPUExecutionProvider'])
             except Exception as e:
                 print(f"Warning: Could not load alignment model: {e}")
                 self.model = None

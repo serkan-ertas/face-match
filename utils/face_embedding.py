@@ -9,20 +9,56 @@ from insightface.model_zoo import model_zoo
 class FaceEmbedder:
     """Face embedding generation using InsightFace library"""
     
-    def __init__(self, model_path, ctx_id=-1, input_size=(112, 112)):
+    def __init__(self, model_path=None, ctx_id=-1, input_size=(112, 112)):
         """
         Initialize the face embedder.
         
         Args:
-            model_path: Path to embedding model (model.onnx)
+            model_path: Path to embedding model (model.onnx) - optional, ignored when using auto-download
             ctx_id: Context ID (-1 for CPU, 0+ for GPU)
             input_size: Model input size (width, height)
         """
         self.input_size = input_size
         
-        # Load model using InsightFace model_zoo
-        self.model = model_zoo.get_model(model_path)
-        self.model.prepare(ctx_id=ctx_id)
+        # ----- OLD CODE: Load model from file -----
+        # Load model using InsightFace model_zoo from local file
+        # self.model = model_zoo.get_model(model_path)
+        # self.model.prepare(ctx_id=ctx_id)
+        # ----- END OLD CODE -----
+        
+        # NEW CODE: Automatically download R100 Glint360K model
+        # Using 'antelopev2' model pack which contains the actual R100 Glint360K recognition model
+        # Note: 'buffalo_l' only has w600k_r50, NOT R100 Glint360K
+        from insightface.app import FaceAnalysis
+        import os
+        
+        # Get InsightFace models directory
+        home = os.path.expanduser('~')
+        models_dir = os.path.join(home, '.insightface', 'models')
+        
+        # Try to load the recognition model directly using model name
+        # The 'antelopev2' pack includes the actual R100 Glint360K (glintr100.onnx)
+        try:
+            # First, try to get the glintr100 model directly if it exists
+            model_name = 'glintr100'
+            self.model = model_zoo.get_model(model_name)
+            self.model.prepare(ctx_id=ctx_id)
+            print(f"Loaded recognition model: {model_name}")
+        except Exception as e:
+            print(f"Could not load {model_name} directly, falling back to antelopev2 pack...")
+            # Use FaceAnalysis to download the antelopev2 model pack (contains actual R100 Glint360K)
+            # This will download automatically if not present
+            app = FaceAnalysis(name='antelopev2', providers=['CPUExecutionProvider'])
+            app.prepare(ctx_id=ctx_id)
+            
+            # Get the recognition model from the loaded models
+            for model in app.models.values():
+                if hasattr(model, 'get_feat'):
+                    self.model = model
+                    print("Loaded R100 Glint360K recognition model from antelopev2 pack")
+                    break
+            else:
+                raise RuntimeError("Could not find recognition model in antelopev2 pack")
     
     def get_embedding(self, aligned_face):
         """

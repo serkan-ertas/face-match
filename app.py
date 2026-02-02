@@ -1,6 +1,12 @@
 """
 Face Recognition Web Service - Main Flask Application
 """
+import warnings
+# Suppress CUDA provider warning from onnxruntime (InsightFace uses CUDA by default but we're CPU-only)
+warnings.filterwarnings('ignore', message='.*CUDAExecutionProvider.*')
+# Suppress FutureWarning about deprecated estimate method in scikit-image
+warnings.filterwarnings('ignore', category=FutureWarning, module='insightface')
+
 import os
 import json
 import uuid

@@ -367,10 +367,21 @@
         function closeModal() {
             document.getElementById('deleteModal').classList.remove('active');
             pendingDeleteFilenames = [];
+
+            // Reset delete button state
+            const deleteBtn = document.getElementById('confirmDelete');
+            deleteBtn.disabled = false;
+            deleteBtn.textContent = 'Delete';
         }
 
         document.getElementById('confirmDelete').addEventListener('click', async () => {
             if (pendingDeleteFilenames.length === 0) return;
+
+            // Show loading state on delete button
+            const deleteBtn = document.getElementById('confirmDelete');
+            const originalText = deleteBtn.textContent;
+            deleteBtn.disabled = true;
+            deleteBtn.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px;margin-right:6px;display:inline-block;vertical-align:middle;"></span>Deleting...';
 
             let successCount = 0;
             let errorCount = 0;

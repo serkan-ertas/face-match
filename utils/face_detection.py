@@ -53,7 +53,7 @@ class FaceDetector:
             try:
                 from insightface.app import FaceAnalysis
                 self.app = FaceAnalysis(
-                    name='buffalo_l',
+                    name='antelopev2',
                     allowed_modules=['detection'],
                     providers=['CPUExecutionProvider']
                 )
