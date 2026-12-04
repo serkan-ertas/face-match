@@ -49,13 +49,21 @@ class DatabaseManager:
         # Load or create metadata
         if os.path.exists(self.metadata_path):
             try:
-                with open(self.metadata_path, 'r') as f:
+                with open(self.metadata_path, 'r', encoding='utf-8') as f:
                     self.metadata = json.load(f)
             except Exception as e:
                 print(f"Error loading metadata: {e}. Creating new metadata.")
                 self.metadata = {'embeddings': [], 'next_id': 0}
         else:
             self.metadata = {'embeddings': [], 'next_id': 0}
+        
+        # Index rows and metadata entries are matched by position, so they must agree
+        if self.index.ntotal != len(self.metadata['embeddings']):
+            raise RuntimeError(
+                f"Database is inconsistent: FAISS index has {self.index.ntotal} vectors "
+                f"but metadata has {len(self.metadata['embeddings'])} entries. "
+                f"Delete '{self.faiss_index_path}' and '{self.metadata_path}' to start over."
+            )
     
     def add_embeddings(self, embeddings, image_filename, bboxes):
         """
@@ -73,13 +81,12 @@ class DatabaseManager:
             ids = []
             timestamp = datetime.now().isoformat()
             
-            for i, (embedding, bbox) in enumerate(zip(embeddings, bboxes)):
+            vectors = np.asarray(embeddings, dtype=np.float32).reshape(-1, self.embedding_dim)
+            self.index.add(vectors)
+            
+            for i, bbox in enumerate(bboxes):
                 embedding_id = self.metadata['next_id']
                 self.metadata['next_id'] += 1
-                
-                # Add to FAISS index
-                embedding_np = np.array([embedding], dtype=np.float32)
-                self.index.add(embedding_np)
                 
                 # Add to metadata
                 self.metadata['embeddings'].append({
@@ -166,20 +173,16 @@ class DatabaseManager:
                 return 0
             
             # Rebuild index without removed entries
-            new_metadata = {'embeddings': [], 'next_id': self.metadata['next_id']}
+            keep = [i for i in range(len(self.metadata['embeddings'])) if i not in indices_to_remove]
             new_index = faiss.IndexFlatIP(self.embedding_dim)
+            if keep:
+                all_vectors = self.index.reconstruct_n(0, self.index.ntotal)
+                new_index.add(np.ascontiguousarray(all_vectors[keep]))
             
-            # Reconstruct vectors and rebuild
-            if self.index.ntotal > 0:
-                for i, meta in enumerate(self.metadata['embeddings']):
-                    if i not in indices_to_remove:
-                        # Reconstruct the vector at position i
-                        vector = np.zeros((1, self.embedding_dim), dtype=np.float32)
-                        self.index.reconstruct(i, vector[0])
-                        new_index.add(vector)
-                        new_metadata['embeddings'].append(meta)
-            
-            self.metadata = new_metadata
+            self.metadata = {
+                'embeddings': [self.metadata['embeddings'][i] for i in keep],
+                'next_id': self.metadata['next_id']
+            }
             self.index = new_index
             
             # Save to disk
@@ -228,13 +231,21 @@ class DatabaseManager:
             ]
     
     def _save(self):
-        """Save index and metadata to disk."""
-        try:
-            faiss.write_index(self.index, self.faiss_index_path)
-            with open(self.metadata_path, 'w') as f:
-                json.dump(self.metadata, f, indent=2)
-        except Exception as e:
-            print(f"Error saving database: {e}")
+        """
+        Save index and metadata to disk.
+        
+        Each file is written to a temporary file first and then swapped in,
+        so a crash during a save cannot leave a half-written file behind.
+        """
+        index_tmp = self.faiss_index_path + '.tmp'
+        metadata_tmp = self.metadata_path + '.tmp'
+        
+        faiss.write_index(self.index, index_tmp)
+        with open(metadata_tmp, 'w', encoding='utf-8') as f:
+            json.dump(self.metadata, f, indent=2)
+        
+        os.replace(index_tmp, self.faiss_index_path)
+        os.replace(metadata_tmp, self.metadata_path)
     
     def get_stats(self):
         """
